@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import Login from './components/Login';
@@ -9,48 +9,39 @@ import { useTheme } from './hooks/useTheme';
 import { SKILL_ZONES } from './constants';
 
 function App({ supabaseClient }) {
-  const [user, setUser] = useState(null);
-  const [isAuthChecking, setIsAuthChecking] = useState(true);
-  const [input, setInput] = useState('');
+  const [user, setUser] = useState(undefined);
+  const [logoutError, setLogoutError] = useState(false);
   const { theme, toggleTheme } = useTheme();
-  
-  // Check for persisted user on mount
-  useState(() => {
-    const checkUser = async () => {
-      const storedUser = localStorage.getItem('skilltree_user');
-      if (storedUser) {
-        setUser(JSON.parse(storedUser));
-      }
-      setIsAuthChecking(false);
-    };
-    checkUser();
-  }, []);
 
-  const handleLogin = async (username, password) => {
-    // Direct database query as requested (Not for production use!)
-    const { data, error } = await supabaseClient
-      .from('users')
-      .select('*')
-      .eq('username', username)
-      .eq('password', password)
-      .single();
-
-    if (error || !data) {
-      throw new Error('Invalid credentials');
-    }
-
-    setUser(data);
-    localStorage.setItem('skilltree_user', JSON.stringify(data));
-  };
-
-  const handleLogout = () => {
-    setUser(null);
+  useEffect(() => {
     localStorage.removeItem('skilltree_user');
-  };
+    const { data: { subscription } } = supabaseClient.auth.onAuthStateChange(
+      (_, session) => setUser(session?.user ?? null)
+    );
+    return () => subscription.unsubscribe();
+  }, [supabaseClient]);
 
+  async function handleLogin(email, password) {
+    const { error } = await supabaseClient.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) throw error;
+  }
+
+  async function handleLogout() {
+    const { error } = await supabaseClient.auth.signOut({ scope: 'local' });
+    setLogoutError(Boolean(error));
+  }
+
+  if (user === undefined) return null;
+  if (!user) return <Login onLogin={handleLogin} />;
+
+  return <Board key={user.id} {...{ user, supabaseClient, theme, toggleTheme, handleLogout, logoutError }} />;
+}
+
+function Board({ user, supabaseClient, theme, toggleTheme, handleLogout, logoutError }) {
+  const [input, setInput] = useState('');
   const { 
     skills, 
-    isLoading, 
+    error, isLoading,
     stats, 
     addSkill, 
     deleteSkill, 
@@ -58,21 +49,12 @@ function App({ supabaseClient }) {
     moveSkill 
   } = useSkills(supabaseClient, user?.id);
 
-  const handleAdd = (e) => {
+  const handleAdd = async (e) => {
     e.preventDefault();
-    addSkill(input);
-    setInput('');
+    if (await addSkill(input)) setInput(current => current === input ? '' : current);
   };
 
   const inboxSkills = skills.filter(t => t.status === 'inbox' || !t.status);
-
-  if (isAuthChecking) {
-    return null; // Or a minimal splash screen
-  }
-
-  if (!user) {
-    return <Login onLogin={handleLogin} />;
-  }
 
   if (isLoading) {
     return (
@@ -98,8 +80,8 @@ function App({ supabaseClient }) {
             <span className="text-lg font-bold tracking-tight ">
               SkillTree
             </span>
-            <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-app-primary/10 text-app-primary text-xs font-medium border border-app-primary/20">
-              {user.username}
+            <span className="hidden sm:inline-block max-w-40 truncate px-2 py-0.5 rounded-md bg-app-primary/10 text-app-primary text-xs font-medium border border-app-primary/20">
+              {user.email}
             </span>
           </div>
           <div className="flex items-center gap-4">
@@ -114,6 +96,7 @@ function App({ supabaseClient }) {
               </div>
             </div>
             <div className="h-6 w-px bg-app-border/20 mx-1"></div>
+            {logoutError && <span role="alert">退出失败，请重试</span>}
             <button 
               onClick={handleLogout}
               className="text-xs font-medium text-app-text/60 hover:text-red-400 transition-colors"
@@ -137,6 +120,7 @@ function App({ supabaseClient }) {
           </div>
         </header>
 
+        {error && <p role="alert" className="text-red-500">{error}</p>}
         <main className="flex-1 flex flex-col lg:flex-row gap-4 overflow-hidden">
           {/* Left Panel: Skill Pool */}
           <section className="w-full lg:w-1/4 flex flex-col bg-app-surface/50 backdrop-blur-lg border border-app-border/20 rounded-2xl min-w-[280px]">

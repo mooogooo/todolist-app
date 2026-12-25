@@ -1,159 +1,64 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 
-export const useSkills = (supabase, userId) => {
-  const [todos, setTodos] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+export function useSkills(supabase, userId) {
+  const [skills, setSkills] = useState([]);
+  const [isLoading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const request = useRef(0);
 
-  // Validate client
-  useEffect(() => {
-    if (!supabase) {
-      console.error('SkillTree: No Supabase client provided!');
-    }
-  }, [supabase]);
-
-  // Fetch Logic
-  const fetchTodos = useCallback(async (showLoading = true) => {
-    if (!supabase || !userId) return;
-
-    if (showLoading) setIsLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from('todos')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      
-      const normalizedData = (data || []).map(t => ({
-        ...t,
-        status: t.status || (t.completed ? 'completed' : 'inbox')
-      }));
-      
-      setTodos(normalizedData);
-    } catch (err) {
-      console.error(err);
-      if (showLoading) setTodos([]); 
-    } finally {
-      if (showLoading) setIsLoading(false);
-    }
+  const refresh = useCallback(async () => {
+    const id = ++request.current;
+    const result = await supabase.from('todos')
+      .select('id,title,status')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    if (id !== request.current) return;
+    if (result.error) setError('读取失败，请检查网络或数据库权限后刷新。');
+    else setSkills(result.data);
+    setLoading(false);
   }, [supabase, userId]);
 
-  // Initial Load & Realtime Subscription
   useEffect(() => {
-    if (!supabase || !userId) {
-        setTodos([]); // Clear todos if no user
-        return;
-    }
-
-    fetchTodos(true);
     const channel = supabase.channel(`todos-realtime-${userId}`).on(
       'postgres_changes',
-      { 
-        event: '*', 
-        schema: 'public', 
-        table: 'todos',
-        filter: `user_id=eq.${userId}` 
-      },
-      () => fetchTodos(false) // Silent refresh
-    ).subscribe();
-
+      { event: '*', schema: 'public', table: 'todos', filter: `user_id=eq.${userId}` },
+      refresh
+    ).subscribe(status => {
+      if (status === 'SUBSCRIBED') refresh();
+    });
+    const start = setTimeout(refresh, 0);
     return () => {
-        supabase.removeChannel(channel);
+      clearTimeout(start);
+      supabase.removeChannel(channel);
     };
-  }, [fetchTodos, supabase, userId]);
+  }, [refresh, supabase, userId]);
 
-  // Actions with Optimistic Updates & useCallback
-  const addSkill = useCallback(async (title) => {
-    if (!supabase || !userId || !title.trim()) return;
-    
-    const tempId = Date.now();
-    // Optimistic add
-    const newSkill = { 
-        id: tempId, 
-        title: title.trim(), 
-        status: 'inbox', 
-        completed: false, 
-        user_id: userId 
-    };
-    
-    setTodos(prev => [newSkill, ...prev]);
-
-    try {
-      const { data, error } = await supabase.from('todos').insert([{ 
-          title: title.trim(), 
-          status: 'inbox', 
-          completed: false,
-          user_id: userId
-      }]).select();
-
-      if (error) throw error;
-      if (data && data[0]) {
-        // Replace temp ID with real ID
-        setTodos(prev => prev.map(t => t.id === tempId ? { ...t, ...data[0] } : t));
-      }
-    } catch (err) {
-      console.error('Add failed:', err);
-      // Rollback
-      setTodos(prev => prev.filter(t => t.id !== tempId));
+  const save = useCallback(async query => {
+    const result = await query.select('id').single();
+    if (result.error) {
+      setError('保存失败，请检查网络或数据库权限后重试。');
+      return false;
     }
-  }, [supabase, userId]);
+    setError('');
+    await refresh();
+    return true;
+  }, [refresh]);
 
-  const deleteSkill = useCallback(async (id) => {
-    if (!supabase || !userId) return;
-    const previousTodos = [...todos]; 
-    setTodos(prev => prev.filter(t => t.id !== id));
+  const update = useCallback((id, patch) =>
+    save(supabase.from('todos').update(patch).eq('user_id', userId).eq('id', id)),
+  [supabase, userId, save]);
 
-    try {
-      await supabase.from('todos').delete().eq('id', id).eq('user_id', userId);
-    } catch (err) {
-      console.error('Delete failed:', err);
-      setTodos(previousTodos);
-    }
-  }, [todos, supabase, userId]);
+  const addSkill = useCallback(title => title.trim() && save(
+    supabase.from('todos').insert({ title: title.trim(), status: 'inbox', user_id: userId })
+  ), [supabase, userId, save]);
+  const deleteSkill = useCallback(id => save(
+    supabase.from('todos').delete().eq('user_id', userId).eq('id', id)
+  ), [supabase, userId, save]);
+  const editSkill = useCallback((id, title) =>
+    title?.trim() && update(id, { title: title.trim() }), [update]);
+  const moveSkill = useCallback((id, status) => update(id, { status }), [update]);
 
-  const editSkill = useCallback(async (id, newTitle) => {
-    if (!supabase || !userId || !newTitle || !newTitle.trim()) return;
-    
-    const previousTodos = [...todos];
-    setTodos(prev => prev.map(t => t.id === id ? { ...t, title: newTitle } : t));
-
-    try {
-      await supabase.from('todos').update({ title: newTitle }).eq('id', id).eq('user_id', userId);
-    } catch (err) {
-      console.error('Edit failed:', err);
-      setTodos(previousTodos);
-    }
-  }, [todos, supabase, userId]);
-
-  const moveSkill = useCallback(async (id, newStatus) => {
-    if (!supabase || !userId) return;
-    const previousTodos = [...todos];
-    setTodos(prev => prev.map(t => t.id === id ? { ...t, status: newStatus } : t));
-
-    try {
-      await supabase.from('todos').update({ status: newStatus }).eq('id', id).eq('user_id', userId);
-    } catch (err) {
-      console.error('Move failed:', err);
-      setTodos(previousTodos);
-    }
-  }, [todos, supabase, userId]);
-
-  // Derive Stats
-  const stats = useMemo(() => {
-    const total = todos.length;
-    const inboxCount = todos.filter(t => t.status === 'inbox' || !t.status).length;
-    const stacked = total - inboxCount;
-    return { total, inbox: inboxCount, stacked };
-  }, [todos]);
-
-  return {
-    skills: todos,
-    isLoading,
-    stats,
-    addSkill,
-    deleteSkill,
-    editSkill,
-    moveSkill
-  };
-};
+  const inbox = skills.filter(item => !item.status || item.status === 'inbox').length;
+  const stats = { inbox, stacked: skills.length - inbox };
+  return { skills, isLoading, error, stats, addSkill, deleteSkill, editSkill, moveSkill };
+}

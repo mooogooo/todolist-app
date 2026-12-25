@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 function Login({ onLogin }) {
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -12,9 +12,9 @@ function Login({ onLogin }) {
     setIsLoading(true);
 
     try {
-      await onLogin(username, password);
-    } catch (err) {
-      setError(err.message || '登录失败，请检查用户名或密码');
+      await onLogin(email, password);
+    } catch {
+      setError('登录失败，请检查邮箱、密码和网络连接');
     } finally {
       setIsLoading(false);
     }
@@ -33,13 +33,13 @@ function Login({ onLogin }) {
 
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-2">
-            <label className="text-sm font-medium text-app-text/80 block">Username</label>
+            <label className="text-sm font-medium text-app-text/80 block">Email</label>
             <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              type="email" autoComplete="username" aria-label="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               className="w-full bg-app-bg/50 border border-app-border/20 rounded-xl px-4 py-3 text-app-text outline-none focus:border-app-primary/50 focus:ring-2 focus:ring-app-primary/20 transition-all"
-              placeholder="Enter your username"
+              placeholder="Enter your email"
               required
             />
           </div>
@@ -47,7 +47,7 @@ function Login({ onLogin }) {
           <div className="space-y-2">
             <label className="text-sm font-medium text-app-text/80 block">Password</label>
             <input
-              type="password"
+              type="password" autoComplete="current-password" aria-label="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full bg-app-bg/50 border border-app-border/20 rounded-xl px-4 py-3 text-app-text outline-none focus:border-app-primary/50 focus:ring-2 focus:ring-app-primary/20 transition-all"
