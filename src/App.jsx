@@ -143,7 +143,7 @@ function Board({ user, supabaseClient, theme, toggleTheme, handleLogout, logoutE
           <section className="w-full lg:w-3/4 grid grid-cols-2 md:grid-cols-4 grid-rows-2 gap-1 bg-app-border/10 rounded-2xl overflow-hidden">
             {SKILL_ZONES.map((zone) => {
                return (
-                 <div key={zone.id} className="bg-app-surface/40 backdrop-blur-lg">
+                 <div key={zone.id} className="min-h-0 min-w-0 bg-app-surface/40 backdrop-blur-lg">
                    <TodoZone 
                      title={zone.title} 
                      status={zone.id} 
