@@ -1,61 +1,67 @@
-import React, { useRef, useState } from 'react';
-import { useDrop } from 'react-dnd';
+import { memo, useContext, useLayoutEffect, useMemo, useRef } from 'react';
+import { useDroppable } from '@dnd-kit/core';
+import { zoneOf } from '../hooks/skillOrder';
+import { DragPreview } from './dragPreview';
 import TodoItem from './TodoItem';
 
-// Find a gap, not a card. This also works in the padding and in a scrolled list.
-function gapAt(list, y) {
-  if (!list || y == null) return -1;
-  for (let i = 0; i < list.children.length; i++) {
-    const rect = list.children[i].getBoundingClientRect();
-    if (y < rect.top + rect.height / 2) return i;
-  }
-  return list.children.length;
+function useSlide(list, cards, dragging) {
+  const positions = useRef(new Map());
+  useLayoutEffect(() => {
+    const next = new Map();
+    const animate = dragging && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    for (const node of list.current.children) {
+      const top = node.offsetTop;
+      next.set(node, top);
+      const previous = positions.current.get(node);
+      if (!animate || previous == null || previous === top || node.hasAttribute('data-placeholder')) continue;
+      // Retarget from the current visual position even during rapid reversals.
+      const transform = getComputedStyle(node).transform;      const offset = transform === 'none' ? 0 : new DOMMatrix(transform).m42;
+      node.getAnimations().forEach(animation => animation.cancel());
+      node.animate([
+        { transform: 'translateY(' + (previous - top + offset) + 'px)' },
+        { transform: 'translateY(0)' },
+      ], { duration: 180, easing: 'cubic-bezier(.2,.8,.25,1)' });
+    }
+    positions.current = next;
+  }, [list, cards, dragging]);
 }
 
-const TodoZone = ({ title, status, todos, onDrop, onDelete, onEdit, hideHeader = false }) => {
-  const list = useRef(null);
-  const [gap, setGap] = useState(-1);
-  const [{ isOver }, drop] = useDrop(() => ({
-    accept: 'TODO_ITEM',
-    drop(item, monitor) {
-      const index = gapAt(list.current, monitor.getClientOffset()?.y);
-      onDrop(item.id, status, todos[index]?.id ?? null);
-    },
-    collect: monitor => ({ isOver: monitor.isOver() }),
-  }), [todos, status, onDrop]);
+function TodoZone({ title, status, onDelete, onEdit, hideHeader = false }) {
+  const { skills, active, preview } = useContext(DragPreview);
+  const cards = useMemo(() => {
+    const items = skills.filter(card => zoneOf(card) === status && (!preview?.status || card !== active));
+    if (active && preview.status === status) {
+      const index = items.findIndex(card => card.id === preview.beforeId);
+      items.splice(index < 0 ? items.length : index, 0, active);
+    }
+    return items;
+  }, [skills, active, preview, status]);
+  const { isOver, setNodeRef, node } = useDroppable({ id: status, data: { cards } });
+  useSlide(node, cards, Boolean(active));
 
   return (
-    <div
-      ref={drop}
-      data-zone={status}
-      onDragOver={event => setGap(gapAt(list.current, event.clientY))}
-      className={`flex flex-col h-full min-h-0 w-full transition-colors duration-150 p-4 ${isOver ? 'bg-app-primary/10' : ''}`}
-    >
+    <div data-zone={status}
+      className={`flex flex-col h-full min-h-0 w-full transition-colors duration-150 p-4 ${isOver ? 'zone-over' : ''}`}>
       {!hideHeader && (
         <div className="flex items-center justify-between mb-3 px-2">
           <h3 className="font-black text-sm tracking-wide uppercase text-app-text">{title}</h3>
-          <span className="font-mono text-sm text-app-text-muted">{todos.length}</span>
+          <span className="font-mono text-sm text-app-text-muted">{cards.length}</span>
         </div>
       )}
-      <div ref={list} className="flex-1 overflow-y-auto space-y-3 py-1">
-        {todos.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-app-text-muted/50">
-            <span className="font-bold text-xs tracking-widest uppercase opacity-25">Empty Slot</span>
-          </div>
-        ) : todos.map((todo, index) => (
-          <div key={todo.id} className="relative">
-            {isOver && gap === index && (
-              <div className="absolute inset-x-1 -top-1 h-0.5 rounded bg-app-primary pointer-events-none" />
-            )}
-            <TodoItem todo={todo} onDelete={onDelete} onEdit={onEdit} />
-            {isOver && gap === todos.length && index === gap - 1 && (
-              <div className="absolute inset-x-1 -bottom-1 h-0.5 rounded bg-app-primary pointer-events-none" />
-            )}
-          </div>
-        ))}
+      <div className="flex-1 overflow-y-auto [overflow-anchor:none]">
+        <div ref={setNodeRef} className="relative min-h-full space-y-3 py-1">
+          {cards.length === 0 ? (
+            <div className="absolute inset-0 flex items-center justify-center text-app-text-muted/50">
+              <span className="font-bold text-xs tracking-widest uppercase opacity-25">Empty Slot</span>
+            </div>
+          ) : cards.map((todo, index) => (
+            <TodoItem key={todo.id} todo={todo} index={index} placeholder={todo === active}
+              onDelete={onDelete} onEdit={onEdit} />
+          ))}
+        </div>
       </div>
     </div>
   );
-};
+}
 
-export default React.memo(TodoZone);
+export default memo(TodoZone);

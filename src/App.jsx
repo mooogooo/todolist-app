@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DndProvider } from 'react-dnd';
-import { HTML5Backend } from 'react-dnd-html5-backend';
+import BoardDrag from './components/BoardDrag';
 import Login from './components/Login';
 import TodoForm from './components/TodoForm';
 import TodoZone from './components/TodoZone';
@@ -49,8 +48,6 @@ function Board({ user, supabaseClient, theme, toggleTheme, handleLogout, logoutE
     if (await addSkill(input)) setInput(current => current === input ? '' : current);
   };
 
-  const inboxSkills = skills.filter(t => t.status === 'inbox' || !t.status);
-
   if (isLoading) {
     return (
       <div className="min-h-screen w-full bg-app-bg flex items-center justify-center">
@@ -63,7 +60,7 @@ function Board({ user, supabaseClient, theme, toggleTheme, handleLogout, logoutE
   }
 
   return (
-    <DndProvider backend={HTML5Backend}>
+    <BoardDrag skills={skills} onMove={moveSkill}>
       <div className="min-h-screen lg:h-screen w-full bg-app-bg font-sans text-app-text flex flex-col p-4 sm:p-6 gap-4">
         
         {/* Header */}
@@ -126,12 +123,10 @@ function Board({ user, supabaseClient, theme, toggleTheme, handleLogout, logoutE
               <TodoForm input={input} setInput={setInput} onSubmit={handleAdd} />
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-3"> 
+            <div className="flex-1 min-h-0">
                <TodoZone 
                   title="UNASSIGNED" 
                   status="inbox" 
-                  todos={inboxSkills} 
-                  onDrop={moveSkill}
                   onDelete={deleteSkill}
                   onEdit={editSkill}
                   hideHeader={true}
@@ -147,8 +142,6 @@ function Board({ user, supabaseClient, theme, toggleTheme, handleLogout, logoutE
                    <TodoZone 
                      title={zone.title} 
                      status={zone.id} 
-                     todos={skills.filter(t => t.status === zone.id)} 
-                     onDrop={moveSkill}
                      onDelete={deleteSkill}
                      onEdit={editSkill}
                    />
@@ -158,7 +151,7 @@ function Board({ user, supabaseClient, theme, toggleTheme, handleLogout, logoutE
           </section>
         </main>
       </div>
-    </DndProvider>
+    </BoardDrag>
   );
 }
 
