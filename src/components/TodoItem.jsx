@@ -14,7 +14,7 @@ function TodoItem({ todo, index, placeholder, onDelete, onEdit }) {
   );
 }
 
-export function CardFace({ todo, onDelete, onEdit, floating }) {
+export const CardFace = React.memo(function CardFace({ todo, onDelete, onEdit, floating }) {
   return (
     <div
       className={`group flex items-center justify-between p-2 rounded-xl bg-app-surface/50 backdrop-blur-lg border border-app-border/20 shadow-sm transition-colors duration-150 hover:border-app-primary/30 ${floating ? 'floating-card' : ''}`}
@@ -46,6 +46,6 @@ export function CardFace({ todo, onDelete, onEdit, floating }) {
       </div>
     </div>
   );
-};
+});
 
 export default React.memo(TodoItem);

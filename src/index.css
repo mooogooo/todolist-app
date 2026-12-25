@@ -47,9 +47,13 @@
   visibility: hidden;
 }
 
-body:has([data-placeholder]) * {
+.board-dragging [data-zone] {
   cursor: grabbing;
   user-select: none;
+}
+
+.board-dragging [data-card-id] {
+  pointer-events: none;
 }
 
 .floating-card {
