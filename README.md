@@ -22,3 +22,9 @@
 脚本在同库受限的 skilltree_backup 中保留 todos 原始记录、策略、授权快照，逐行检查除归属之外的字段。这些快照不能代替异地灾备。迁移后旧版不能读写 todos。回退需要先保存新增改动，再还原归属、外键及经过审核的权限。不要直接恢复旧版公开策略。
 
 共享的 public.users 保持原样，历史明文凭据和过宽的旧访问策略需在排查其他应用依赖后单独处理。新版使用 Supabase Auth，不读取旧密码。
+
+## 找回密码
+
+在 Supabase 的 Authentication → URL Configuration → Redirect URLs 中加入 `https://todolist.chch.games/`。本地测试时按需加入实际开发地址（如 `http://localhost:5173/`）。共享项目请保留原有 Site URL 和其他应用的地址。邮件模板应使用 Supabase 的 `{{ .ConfirmationURL }}` 链接。
+
+在登录页选择「忘记密码？」，填写登录邮箱后打开最新邮件中的链接。设置至少 8 位的新密码并确认。重置会话只在当前页面内存中保留，刷新或关闭后需要重新申请。密码属于共享的 Supabase Auth 账号，使用同一账号的其他应用也需要用新密码登录。不要把完整重置链接发送给他人。

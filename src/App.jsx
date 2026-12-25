@@ -21,18 +21,13 @@ function App({ supabaseClient }) {
     return () => subscription.unsubscribe();
   }, [supabaseClient]);
 
-  async function handleLogin(email, password) {
-    const { error } = await supabaseClient.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) throw error;
-  }
-
   async function handleLogout() {
     const { error } = await supabaseClient.auth.signOut({ scope: 'local' });
     setLogoutError(Boolean(error));
   }
 
   if (user === undefined) return null;
-  if (!user) return <Login onLogin={handleLogin} />;
+  if (!user) return <Login auth={supabaseClient.auth} />;
 
   return <Board key={user.id} {...{ user, supabaseClient, theme, toggleTheme, handleLogout, logoutError }} />;
 }
